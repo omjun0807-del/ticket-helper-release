@@ -3921,11 +3921,13 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     if(typeof win.fetch!=='function'||typeof win.performance?.now!=='function')return null;
     const origin=new URL(win.location.href);
     if(origin.protocol!=='https:')return null;
+    const publicItem=/^(?:m\.)?booking\.naver\.com$/.test(origin.hostname)&&origin.pathname.match(/^\/booking\/\d+\/bizes\/\d+\/items\/\d+(?:\/|$)/);
+    const publicPath=publicItem?publicItem[0].replace(/\/$/,''): /^((www\.)?keyescape\.com)$/.test(origin.hostname)?'/reservation.php':'/';
     const started=now(),mono=win.performance.now();
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),2500);
     try{
-      const response=await win.fetch(origin.origin+'/',{method:'HEAD',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+      const response=await win.fetch(origin.origin+publicPath,{method:'HEAD',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
       const elapsed=win.performance.now()-mono,wallElapsed=now()-started;
       if(!response.ok||response.redirected||!Number.isFinite(elapsed)||elapsed<0||elapsed>2000||Math.abs(wallElapsed-elapsed)>100)return null;
       const age=response.headers.get('age'),date=response.headers.get('date');
