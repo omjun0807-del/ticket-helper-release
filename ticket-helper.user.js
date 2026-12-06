@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Helper
 // @namespace    ticket-helper.private
-// @version      0.1.70
+// @version      0.1.71
 // @description  Personal escape-room booking helper
 // @match        https://keyescape.com/*
 // @match        https://www.keyescape.com/*
@@ -37,7 +37,7 @@
 // @run-at       document-start
 // ==/UserScript==
 
-globalThis.TICKET_HELPER_VERSION="0.1.70";
+globalThis.TICKET_HELPER_VERSION="0.1.71";
 globalThis.TICKET_HELPER_DESKTOP_RUNTIME=(()=>{
   if(globalThis.TICKET_HELPER_EXTENSION)return true;
   try{
@@ -3227,7 +3227,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
       </section>
       <section class="th-card th-execution-card" aria-label="실행"><div class="th-card-heading"><span class="th-step">03</span><strong>실행</strong><span class="th-mode-badge">${state.mode==='confirm'?'예약 확정':state.mode==='live'?'실전':'연습'}</span></div>
       <div class="th-open-display"><span>예약 오픈</span><strong>${esc(viewState.openingText||'규칙·날짜 설정 필요')}</strong></div>
-      <div class="th-help th-readiness"><details class="th-subsection" data-ui-section="preparation-checks"><summary>준비 점검 · <span data-preparation-summary role="status" aria-live="polite"></span></summary><ul class="th-preparation-checks" data-preparation-checks></ul></details><div data-opening-countdown></div></div>
+      <div class="th-help th-readiness"><details class="th-subsection" data-ui-section="preparation-checks"><summary>준비 점검 · <span data-preparation-summary role="status" aria-live="polite"></span></summary><ul class="th-preparation-checks" data-preparation-checks></ul></details><div data-opening-countdown></div><details class="th-subsection" data-ui-section="clock-check"><summary>시간 동기화 확인</summary><div class="th-subsection-body"><p>현재 사이트가 응답에 표시한 시각과 기기 시계의 차이를 확인합니다. 예약 실행 시각은 기기 시계를 사용합니다.</p><button type="button" class="secondary" data-action="check-clock"${viewState.clockChecking||busy||waiting?' disabled':''}>시간 차이 확인</button><div role="status" aria-live="polite">${esc(viewState.clockStatus||'측정 전')}</div></div></details></div>
       <div class="th-run-state"><span class="th-state-dot" aria-hidden="true"></span><span>현재 상태 · ${esc(viewState.statusText||'대기')}</span></div>
       <label>모드<select data-field="mode"><option value="practice"${state.mode==='practice'||!state.mode?' selected':''}>연습 · 확정 안 함</option><option value="live"${state.mode==='live'?' selected':''}>실전 · 예약확정 / 결제 직전</option><option value="confirm"${state.mode==='confirm'?' selected':''}>예약 확정까지 · 최종 결제 클릭</option></select></label>
       <div class="th-warning">확정 모드는 최종 결제 버튼까지 누릅니다. 추가 인증은 직접 진행해 주세요.</div>
@@ -3466,7 +3466,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     return ()=>{if(held||gesture){pending=true;return false;}pending=false;draw();return true;};
   }
 
-  function mountUserscriptPanel(host,{profiles=[],state={},viewState={},localUser={},syncConfig={},onPrepare,onPracticeNow,onTimingTest,onStop,onChange,onLocalUserInput,onToggleCompact,onSyncConfig,onSyncTest,onSyncPull,onSyncPush,onImport,onExport,onRestoreBackup,onAddCurrent,onScan,onScanTargetDate,onSessionPriority,onClearSessionPriority,onAddHour,onRemoveHour,onCheckUpdate,onCopyPlanToDate,onCopyRunLog,onWatchStart,onWatchStop,onEditPrepared}={}){
+  function mountUserscriptPanel(host,{profiles=[],state={},viewState={},localUser={},syncConfig={},onPrepare,onPracticeNow,onTimingTest,onStop,onChange,onLocalUserInput,onToggleCompact,onSyncConfig,onSyncTest,onSyncPull,onSyncPush,onImport,onExport,onRestoreBackup,onAddCurrent,onScan,onScanTargetDate,onSessionPriority,onClearSessionPriority,onAddHour,onRemoveHour,onCheckUpdate,onCheckClock,onCopyPlanToDate,onCopyRunLog,onWatchStart,onWatchStop,onEditPrepared}={}){
     const rootNode=host.shadowRoot||host.attachShadow?.({mode:'open'})||host;
     const previousUi=capturePanelUiState(rootNode);
     const css=(typeof globalThis!=='undefined'&&globalThis.TICKET_HELPER_CSS)||'';
@@ -3545,6 +3545,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     rootNode.querySelector('[data-action="sync-test"]')?.addEventListener('click',()=>onSyncTest?.(readConfig(rootNode)));
     rootNode.querySelector('[data-action="sync-pull"]')?.addEventListener('click',()=>onSyncPull?.(readConfig(rootNode)));
     rootNode.querySelector('[data-action="sync-push"]')?.addEventListener('click',()=>onSyncPush?.(readConfig(rootNode)));
+    rootNode.querySelector('[data-action="check-clock"]')?.addEventListener('click',()=>onCheckClock?.());
     for(const button of rootNode.querySelectorAll('[data-action="check-update"]'))button.addEventListener('click',()=>onCheckUpdate?.());
     for(const [action,handler] of [['copy-plan-to-date',onCopyPlanToDate],['copy-run-log',onCopyRunLog],['watch-start',onWatchStart],['watch-stop',onWatchStop]])rootNode.querySelector('[data-action="'+action+'"]')?.addEventListener('click',()=>handler?.(readConfig(rootNode)));
     rootNode.querySelector('[data-action="add-current"]')?.addEventListener('click',()=>onAddCurrent?.(readConfig(rootNode)));
@@ -3916,6 +3917,25 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     try{return new URL(a).href===new URL(b).href}catch{return String(a||'')===String(b||'')}
   }
 
+  async function measureReservationClock(win,now=Date.now){
+    if(typeof win.fetch!=='function'||typeof win.performance?.now!=='function')return null;
+    const origin=new URL(win.location.href);
+    if(origin.protocol!=='https:')return null;
+    const started=now(),mono=win.performance.now();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),2500);
+    try{
+      const response=await win.fetch(origin.origin+'/',{method:'HEAD',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+      const elapsed=win.performance.now()-mono,wallElapsed=now()-started;
+      if(!response.ok||response.redirected||!Number.isFinite(elapsed)||elapsed<0||elapsed>2000||Math.abs(wallElapsed-elapsed)>100)return null;
+      const age=response.headers.get('age'),date=response.headers.get('date');
+      if(age!==null&&age.trim()!=='0')return null;
+      if(!date||!/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(date))return null;
+      const server=Date.parse(date);
+      return Number.isFinite(server)?{offsetMs:server-started-elapsed/2,uncertaintyMs:1000+elapsed/2}:null;
+    }catch{return null;}finally{clearTimeout(timer);}
+  }
+
   function runStatusText(result){
     const stage=result?.diagnostic?.stage||result?.stage;
     const reason=result?.diagnostic?.confirmationReason;
@@ -4095,7 +4115,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     const currentId=settings.profileId||checkpoint?.profileId||'';
     const bootContext=detectCurrentPageContext(hostRoot.location.href,doc,profiles);
     const initialProfile=selectProfileForPageContext(profiles,bootContext,currentId);
-    const state={profileId:initialProfile?.id||'',siteId:settings.siteId||initialProfile?.siteId||'',branchId:String(settings.branchId||initialProfile?.branchId||''),targetDate:settings.targetDate||checkpoint?.targetDate||'',mode:settings.mode||checkpoint?.mode||'practice',fallbackEnabled:false,captchaAutoResume:settings.captchaAutoResume!==false,maxPaymentAmount:'',compactView:true,lastUpdateCheckAt:Number(settings.lastUpdateCheckAt||0),updateRemoteVersion:compareVersions(String(settings.updateRemoteVersion||'0'),String(hostRoot.TICKET_HELPER_VERSION||'0.1.70'))>0?String(settings.updateRemoteVersion):''};
+    const state={profileId:initialProfile?.id||'',siteId:settings.siteId||initialProfile?.siteId||'',branchId:String(settings.branchId||initialProfile?.branchId||''),targetDate:settings.targetDate||checkpoint?.targetDate||'',mode:settings.mode||checkpoint?.mode||'practice',fallbackEnabled:false,captchaAutoResume:settings.captchaAutoResume!==false,maxPaymentAmount:'',compactView:true,lastUpdateCheckAt:Number(settings.lastUpdateCheckAt||0),updateRemoteVersion:compareVersions(String(settings.updateRemoteVersion||'0'),String(hostRoot.TICKET_HELPER_VERSION||'0.1.71'))>0?String(settings.updateRemoteVersion):''};
     if(deps.isSubmissionCheckpoint(checkpoint)||checkpoint?.stage==='recovery-paused')state.statusText=runStatusText({stage:checkpoint.stage});
     else if(recoveryPending)state.statusText=runStatusText({stage:'recovery-paused'});
     let runGeneration=0,activeRun=null,pendingPreparation=null,targetScanEpoch=0,targetScanActive=false,configurationReplacement=false;
@@ -4207,12 +4227,13 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
       viewState.preparationPeople=localUser.participants||'';
       viewState.preparationPage=deps.inspectPreparationPage(p,state,doc,hostRoot);
       viewState.attentionText=attentionText;
+      viewState.clockChecking=clockChecking;viewState.clockStatus=clockStatus;
       viewState.watchStatus=state.watchStatus||'취소표 확인 대기';
       const plan=p?.bookingPlan||{};const exactLabels=Array.isArray(plan.exactTimes)?plan.exactTimes.join(' → '):String(plan.exactTimes||'');
       viewState.planSummary=[exactLabels?'희망 회차 '+exactLabels:'회차 시간 직접 입력 가능',plan.rangeStart||plan.rangeEnd?'허용 범위 '+(plan.rangeStart||'00:00')+'~'+(plan.rangeEnd||'23:59'):'',openingText?'오픈 '+openingText:'오픈 시각 설정 필요'].filter(Boolean).join(' · ');
       if(checkpoint?.stage==='armed')viewState.statusText=checkpoint.openTrigger?.openAtMs>Date.now()?'오픈 전 대기 중 · 설정 저장 완료':'오픈 시각 도달 · 실제 회차 확인 중';
       viewState.dockStatus=watchContext?viewState.watchStatus:viewState.statusText;
-      viewState.installedVersion=String(hostRoot.TICKET_HELPER_VERSION||'0.1.70');
+      viewState.installedVersion=String(hostRoot.TICKET_HELPER_VERSION||'0.1.71');
       viewState.extensionVersion=String(hostRoot.TICKET_HELPER_EXTENSION?.version||'');
       viewState.desktopUserscript=!viewState.extensionVersion&&!!hostRoot.TICKET_HELPER_DESKTOP_RUNTIME;
       viewState.updateRemoteVersion=state.updateRemoteVersion||"";
@@ -4426,7 +4447,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
         const status=Number(response?.status||0);
         if(status&&status>=400)throw new Error(`HTTP ${status}`);
         const remote=parseUserscriptMetaVersion(response?.responseText||response?.response||'');
-        const current=String(hostRoot.TICKET_HELPER_VERSION||'0.1.70');
+        const current=String(hostRoot.TICKET_HELPER_VERSION||'0.1.71');
         if(!remote)throw new Error('원격 버전 정보를 읽지 못했습니다.');
         if(!updateIsSafe())return {status:'deferred'};
         state.lastUpdateCheckAt=now;state.updateRemoteVersion=compareVersions(remote,current)>0?remote:'';await storage.setSettings(state);
@@ -4443,6 +4464,20 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
       }finally{updateBusy=false;}
     }
 
+    let clockChecking=false,clockStatus='';
+    async function checkClock(){
+      if(clockChecking||configurationReplacement||checkpoint?.autoContinue||activeRun!==null||pendingPreparation!==null||targetScanActive||watchContext)return;
+      clockChecking=true;clockStatus='측정 중…';render();
+      try{
+        const sample=await measureReservationClock(hostRoot);
+        if(!sample){clockStatus='시간 차이를 확인할 수 없습니다. 기기의 날짜 및 시간 자동 설정을 확인해 주세요.';return;}
+        const seconds=(Math.abs(sample.offsetMs)/1000).toFixed(1),margin=(Math.ceil(sample.uncertaintyMs/100)/10).toFixed(1);
+        clockStatus=Math.abs(sample.offsetMs)<=sample.uncertaintyMs?
+          '측정 오차 범위 안입니다 (±'+margin+'초).':
+          '기기가 응답 시각보다 약 '+seconds+'초 '+(sample.offsetMs>0?'느립니다':'빠릅니다')+' (측정 오차 약 ±'+margin+'초). 기기의 날짜 및 시간 자동 설정을 확인해 주세요.';
+      }catch{clockStatus='시간 차이를 확인할 수 없습니다.';}
+      finally{clockChecking=false;render();}
+    }
     let render=()=>{};
 
     function makeMachine(selected,cfg,fallbackCursor,openTrigger){
@@ -4643,6 +4678,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
         }catch(error){hostRoot.alert?.(String(error.message||error));return {stage:error.stage||'configuration-invalid'};}},
         onExport:async()=>{const json=await storage.exportProfiles();if(hostRoot.navigator?.clipboard?.writeText){try{await hostRoot.navigator.clipboard.writeText(json);hostRoot.alert?.('백업 JSON을 클립보드에 복사했습니다.');return;}catch{}}hostRoot.prompt?.('아래 백업 JSON을 복사하세요.',json);},
         onCheckUpdate:async()=>checkUpdate(true),
+        onCheckClock:checkClock,
         onScan:async()=>{try{pageScan={...detectCurrentPageContext(hostRoot.location.href,doc,profiles),sessions:[]};render();}catch(err){hostRoot.alert?.(`페이지 정보 확인 실패: ${String(err?.message||err)}`);}},
         onScanTargetDate:async cfg=>{if(configurationReplacement)return {stage:'configuration-busy'};const saving=persistConfig(cfg,'target-date'),epoch=targetScanEpoch;targetScanActive=true;const cancelled=()=>epoch!==targetScanEpoch;try{
           await saving;if(cancelled())return;
@@ -4799,7 +4835,7 @@ globalThis.TICKET_HELPER_CSS=":root{--th-bg:#f6f7fb;--th-surface:#fff;--th-surfa
     }
     return true;
   }
-  return {restoreKeyescapeBlankTheme,runStatusText,claimBoot,deriveFallbackContinuation,handleRunResult,createScheduleObserver,createArmedCheckpoint,createTimingTestCheckpoint,nextArmedAction,scanTargetDateSessions,expectedUserscriptResumePage,renderBootError,detectThemeNameFromPage,detectThemeImageFromPage,detectCurrentPageContext,createProfileFromCurrentPage,selectProfileForPageContext,parseUserscriptMetaVersion,compareVersions,bootTicketHelper};
+  return {measureReservationClock,restoreKeyescapeBlankTheme,runStatusText,claimBoot,deriveFallbackContinuation,handleRunResult,createScheduleObserver,createArmedCheckpoint,createTimingTestCheckpoint,nextArmedAction,scanTargetDateSessions,expectedUserscriptResumePage,renderBootError,detectThemeNameFromPage,detectThemeImageFromPage,detectCurrentPageContext,createProfileFromCurrentPage,selectProfileForPageContext,parseUserscriptMetaVersion,compareVersions,bootTicketHelper};
 });
 
 
